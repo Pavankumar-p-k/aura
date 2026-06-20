@@ -1,0 +1,78 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+*.egg
+.venv/
+venv/
+env/
+lib/
+Lib/
+Scripts/
+include/
+
+# Node
+node_modules/
+dist/
+.vite/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+
+# Runtime
+uploads/*
+!uploads/.gitkeep
+extracted/*
+!extracted/.gitkeep
+
+# Database
+*.db
+*.sqlite
+
+# Logs
+*.log
+vite*.log
+
+# Debug / QA scripts
+apps/backend/qa_*.py
+apps/backend/bench_*.py
+apps/backend/debug_*.py
+apps/backend/test_*.py
+apps/backend/check_*.py
+apps/backend/rag_eval.py
+apps/backend/run_qa_standalone.py
+apps/backend/full_verification.py
+apps/backend/generate_test_pdf.py
+apps/backend/verification_*.json
+apps/backend/verification_*.md
+apps/backend/seed_benchmark.py
+apps/backend/test_fix.py
+apps/backend/test_model.py
+apps/backend/test_ollama.py
+apps/backend/test_upload_full.py
+apps/backend/mini_ostep.pdf
+
+# Audit reports
+REALITY_AUDIT.md
+GRAPH_FORENSIC_REPORT.md
+RAG_EVALUATION.md
+verification_report.md
+
+# Test artifacts
+test_embed*.json
+test_gen*.json
+
+# Upload artifacts
+apps/backend/uploads/*.pdf

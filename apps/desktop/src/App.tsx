@@ -1,0 +1,158 @@
+import React, { useState, useEffect } from 'react';
+import { Brain, Upload, Search, Database, Settings, CheckCircle, XCircle, Activity, Clock } from 'lucide-react';
+import { ResourceUpload } from './components/ResourceUpload';
+import { AcademicSearch } from './components/AcademicSearch';
+import { ConceptGraph } from './components/ConceptGraph';
+import { MemoryDashboard } from './components/MemoryDashboard';
+import { BenchmarkGraph } from './components/BenchmarkGraph';
+
+interface HealthStatus {
+  status: string;
+  version: string;
+  services: {
+    postgres: string;
+    qdrant: string;
+    redis: string;
+    ollama: string;
+  };
+}
+
+function App() {
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('resources');
+
+  const fetchHealth = () => {
+    fetch('http://localhost:8000/health')
+      .then(res => res.json())
+      .then(data => {
+        setHealth(data);
+        setLoading(false);
+      })
+      .catch(err => {
+        console.error('Backend unreachable:', err);
+        setHealth(null);
+        setLoading(false);
+      });
+  };
+
+  useEffect(() => {
+    fetchHealth();
+    const interval = setInterval(fetchHealth, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const StatusIcon = ({ status }: { status: string }) => {
+    if (status === 'connected') return <CheckCircle size={16} color="#10b981" />;
+    return <XCircle size={16} color="#ef4444" />;
+  };
+
+  return (
+    <div className="container">
+      <nav className="sidebar">
+        <div className="logo">
+          <Brain size={32} color="#4f46e5" />
+          <span>AURA OS</span>
+        </div>
+        <ul className="nav-links">
+          <li 
+            className={activeTab === 'resources' ? 'active' : ''} 
+            onClick={() => setActiveTab('resources')}
+          >
+            <Upload size={20} /> Resources
+          </li>
+          <li 
+            className={activeTab === 'search' ? 'active' : ''} 
+            onClick={() => setActiveTab('search')}
+          >
+            <Search size={20} /> Academic Search
+          </li>
+          <li 
+            className={activeTab === 'graph' ? 'active' : ''} 
+            onClick={() => setActiveTab('graph')}
+          >
+            <Database size={20} /> Concept Graph
+          </li>
+          <li 
+            className={activeTab === 'memory' ? 'active' : ''} 
+            onClick={() => setActiveTab('memory')}
+          >
+            <Clock size={20} /> Memory
+          </li>
+          <li 
+            className={activeTab === 'benchmark' ? 'active' : ''} 
+            onClick={() => setActiveTab('benchmark')}
+          >
+            <Activity size={20} /> Benchmark
+          </li>
+          <li 
+            className={activeTab === 'settings' ? 'active' : ''} 
+            onClick={() => setActiveTab('settings')}
+          >
+            <Settings size={20} /> Settings
+          </li>
+        </ul>
+      </nav>
+      <main className="content">
+        <header>
+          <div>
+            <h1>AURA Cognitive OS</h1>
+            <p className="subtitle">Production-Grade Student Environment</p>
+          </div>
+          <div className={`status-badge ${health?.status === 'healthy' ? 'healthy' : 'unhealthy'}`}>
+            <Activity size={16} />
+            Backend: {health ? `ONLINE (${health.version})` : 'OFFLINE'}
+          </div>
+        </header>
+        
+        {activeTab === 'resources' && <ResourceUpload />}
+        {activeTab === 'search' && <AcademicSearch />}
+        {activeTab === 'graph' && <ConceptGraph />}
+        {activeTab === 'memory' && <MemoryDashboard />}
+        {activeTab === 'benchmark' && <BenchmarkGraph />}
+        
+        {activeTab === 'settings' && (
+          <section className="dashboard">
+            <div className="grid">
+              <div className="card">
+                <h3>Infrastructure Health</h3>
+                <div className="status-list">
+                  <div className="status-item">
+                    <span>PostgreSQL</span>
+                    <StatusIcon status={health?.services.postgres || 'disconnected'} />
+                  </div>
+                  <div className="status-item">
+                    <span>Qdrant (Vector)</span>
+                    <StatusIcon status={health?.services.qdrant || 'disconnected'} />
+                  </div>
+                  <div className="status-item">
+                    <span>Redis (Cache)</span>
+                    <StatusIcon status={health?.services.redis || 'disconnected'} />
+                  </div>
+                  <div className="status-item">
+                    <span>Ollama (LLM)</span>
+                    <StatusIcon status={health?.services.ollama || 'disconnected'} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="card">
+                <h3>System Readiness</h3>
+                <p>
+                  {health?.status === 'healthy' 
+                    ? "All systems nominal. Ready for Phase 2: Resource Engine."
+                    : "Infrastructure is being initialized. Check Docker containers."}
+                </p>
+                {health?.status === 'healthy' && (
+                  <div className="readiness-marker">PHASE 1 VERIFIED</div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default App;
