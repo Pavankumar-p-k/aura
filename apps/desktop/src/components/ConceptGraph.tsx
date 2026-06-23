@@ -54,19 +54,22 @@ const getLayoutedElements = (nodes: Node[], edges: Edge[], direction = 'TB') => 
   return { nodes: layoutedNodes, edges };
 };
 
-export const ConceptGraph: React.FC = () => {
+interface ConceptGraphProps {
+  subjectId: string;
+}
+
+export const ConceptGraph: React.FC<ConceptGraphProps> = ({ subjectId }) => {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
 
-  const subject_id = '00000000-0000-0000-0000-000000000000';
   const student_id = '00000000-0000-0000-0000-000000000000'; // Placeholder
 
   const fetchGraph = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`http://localhost:8000/api/graph/${subject_id}`);
+      const res = await fetch(`http://localhost:8000/api/graph/${subjectId}`);
       const data = await res.json();
       
       const initialNodes: Node[] = data.nodes.map((n: any) => ({
@@ -106,7 +109,7 @@ export const ConceptGraph: React.FC = () => {
   const handleGenerate = async () => {
     setGenerating(true);
     try {
-      await fetch(`http://localhost:8000/api/graph/generate?subject_id=${subject_id}`, { method: 'POST' });
+      await fetch(`http://localhost:8000/api/graph/generate?subject_id=${subjectId}`, { method: 'POST' });
       fetchGraph();
     } catch (err) {
       console.error('Generation failed:', err);
@@ -126,7 +129,7 @@ export const ConceptGraph: React.FC = () => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            subject_id,
+            subject_id: subjectId,
             student_id,
             from_concept_id: params.source,
             to_concept_id: params.target,

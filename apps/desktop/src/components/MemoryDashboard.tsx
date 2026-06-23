@@ -25,8 +25,6 @@ interface VelocityPoint {
   concepts_reviewed: number;
 }
 
-const studentId = '00000000-0000-0000-0000-000000000000';
-
 const MasteryRing: React.FC<{ score: number; size?: number }> = ({ score, size = 48 }) => {
   const r = (size - 8) / 2;
   const circumference = 2 * Math.PI * r;
@@ -71,7 +69,11 @@ const MiniBarChart: React.FC<{ data: VelocityPoint[] }> = ({ data }) => {
   );
 };
 
-export const MemoryDashboard: React.FC = () => {
+interface MemoryDashboardProps {
+  studentId: string;
+}
+
+export const MemoryDashboard: React.FC<MemoryDashboardProps> = ({ studentId }) => {
   const [reviewQueue, setReviewQueue] = useState<ReviewItem[]>([]);
   const [insights, setInsights] = useState<Insight[]>([]);
   const [velocity, setVelocity] = useState<VelocityPoint[]>([]);

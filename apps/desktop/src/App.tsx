@@ -5,6 +5,12 @@ import { AcademicSearch } from './components/AcademicSearch';
 import { ConceptGraph } from './components/ConceptGraph';
 import { MemoryDashboard } from './components/MemoryDashboard';
 import { BenchmarkGraph } from './components/BenchmarkGraph';
+import { PredictionDashboard } from './components/PredictionDashboard';
+
+interface Subject {
+  id: string;
+  name: string;
+}
 
 interface HealthStatus {
   status: string;
@@ -21,6 +27,8 @@ function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('resources');
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [selectedSubject, setSelectedSubject] = useState<string>('');
 
   const fetchHealth = () => {
     fetch('http://localhost:8000/health')
@@ -36,8 +44,21 @@ function App() {
       });
   };
 
+  const fetchSubjects = () => {
+    fetch('http://localhost:8000/api/subjects')
+      .then(res => res.json())
+      .then(data => {
+        setSubjects(data);
+        if (data.length > 0 && !selectedSubject) {
+          setSelectedSubject(data[0].id);
+        }
+      })
+      .catch(err => console.error('Failed to fetch subjects:', err));
+  };
+
   useEffect(() => {
     fetchHealth();
+    fetchSubjects();
     const interval = setInterval(fetchHealth, 5000);
     return () => clearInterval(interval);
   }, []);
@@ -80,6 +101,12 @@ function App() {
             <Clock size={20} /> Memory
           </li>
           <li 
+            className={activeTab === 'predictions' ? 'active' : ''} 
+            onClick={() => setActiveTab('predictions')}
+          >
+            <Activity size={20} /> Predictions
+          </li>
+          <li 
             className={activeTab === 'benchmark' ? 'active' : ''} 
             onClick={() => setActiveTab('benchmark')}
           >
@@ -97,6 +124,17 @@ function App() {
         <header>
           <div>
             <h1>AURA Cognitive OS</h1>
+            <div className="subject-selector">
+              <label>Subject: </label>
+              <select 
+                value={selectedSubject} 
+                onChange={e => setSelectedSubject(e.target.value)}
+              >
+                {subjects.map(s => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </div>
             <p className="subtitle">Production-Grade Student Environment</p>
           </div>
           <div className={`status-badge ${health?.status === 'healthy' ? 'healthy' : 'unhealthy'}`}>
@@ -105,10 +143,11 @@ function App() {
           </div>
         </header>
         
-        {activeTab === 'resources' && <ResourceUpload />}
-        {activeTab === 'search' && <AcademicSearch />}
-        {activeTab === 'graph' && <ConceptGraph />}
-        {activeTab === 'memory' && <MemoryDashboard />}
+        {activeTab === 'resources' && <ResourceUpload subjectId={selectedSubject} />}
+        {activeTab === 'search' && <AcademicSearch subjectId={selectedSubject} />}
+        {activeTab === 'graph' && <ConceptGraph subjectId={selectedSubject} />}
+        {activeTab === 'memory' && <MemoryDashboard studentId="00000000-0000-0000-0000-000000000000" />}
+        {activeTab === 'predictions' && <PredictionDashboard studentId="00000000-0000-0000-0000-000000000000" subjectId={selectedSubject} />}
         {activeTab === 'benchmark' && <BenchmarkGraph />}
         
         {activeTab === 'settings' && (

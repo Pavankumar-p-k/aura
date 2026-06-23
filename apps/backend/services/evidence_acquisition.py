@@ -487,6 +487,26 @@ class ExperimentMonitor:
 # 8.96C.3 — Evidence Health Dashboard
 # ──────────────────────────────────────────────────────────
 
+WEEKLY_REPORT_TEMPLATE = """Week Ending: {date}
+
+Interventions: {total_iv} (+{delta_iv})
+Debt Remaining: {prev_debt} -> {debt}
+
+ESS:
+{ess_lines}
+
+Experiments:
+  Running: {running_xp}
+  Completed: {completed_xp}
+
+ELG:
+  Mean: {elg_mean}
+  Spread: {elg_spread}
+
+Top Risks:
+{risks}
+"""
+
 ALPHA_THRESHOLDS = {
     "interventions": 300,
     "min_per_strategy": 20,
@@ -508,6 +528,84 @@ class EvidenceDashboard:
 
     def close(self):
         self.db.close()
+
+    def weekly_report(self, prev_debt: int = 0) -> dict:
+        """Generate a structured weekly evidence report.
+
+        Args:
+            prev_debt: evidence debt from previous week for delta calculation.
+        """
+        from services.evidence_operations import ExposureScheduler, EvidenceForecast
+        from services.effectiveness_engine import EffectivenessEngine
+
+        full = self.full_dashboard()
+        strategy_counts = full["balance"]["strategy_counts"]
+        ess = full["balance"]["effective_sample_sizes"]
+        elg_mean = full["elg_calibration"].get("variance_share_pct", {}).get("mastery", 0)
+
+        total_iv = full["coverage"]["total_interventions"]
+        running_xp = full["experiments"]["running"]
+        completed_xp = full["experiments"]["completed"]
+
+        sched = ExposureScheduler()
+        debt = sum(max(0, 20 - strategy_counts.get(s, 0)) for s in STRATEGIES)
+        delta_iv = sched.get_daily_acquisition_rate() * 7
+        sched.close()
+
+        engine = EffectivenessEngine()
+        diag = engine.elg_diagnostics()
+        elg_mean_val = diag.get("distributions", {}).get("success_score", {}).get("mean", 0)
+        elg_spread = diag.get("distributions", {}).get("success_score", {}).get("spread_p90_p10", 0)
+        engine.close()
+
+        ess_lines = []
+        deficits = []
+        for s in sorted(strategy_counts.keys()):
+            n = strategy_counts.get(s, 0)
+            e = ess.get(s, {}).get("ess", n)
+            deficit = max(0, 20 - n)
+            ess_lines.append(f"  {s:20s}: {n:3d} samples, ESS={e:.1f}")
+            if deficit > 0:
+                deficits.append(f"  - {s} underpowered (need {deficit} more)")
+
+        risks = deficits
+        if completed_xp == 0:
+            risks.append("  - no completed experiments")
+        if not risks:
+            risks.append("  - none — all strategies adequately sampled")
+
+        report = WEEKLY_REPORT_TEMPLATE.format(
+            date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            total_iv=total_iv,
+            delta_iv=round(delta_iv),
+            prev_debt=prev_debt,
+            debt=debt,
+            ess_lines="\n".join(ess_lines),
+            running_xp=running_xp,
+            completed_xp=completed_xp,
+            elg_mean=f"{elg_mean_val:.3f}",
+            elg_spread=f"{elg_spread:.3f}",
+            risks="\n".join(risks),
+        )
+
+        return {
+            "report": report,
+            "structured": {
+                "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                "total_interventions": total_iv,
+                "interventions_this_week": round(delta_iv),
+                "evidence_debt": debt,
+                "debt_change": debt - prev_debt,
+                "strategies_below_20": sum(1 for s in STRATEGIES if strategy_counts.get(s, 0) < 20),
+                "experiments_running": running_xp,
+                "experiments_completed": completed_xp,
+                "elg_mean": elg_mean_val,
+                "elg_spread": elg_spread,
+                "ess": ess,
+                "strategy_counts": strategy_counts,
+                "top_risks": risks,
+            },
+        }
 
     def get_readiness(self) -> dict:
         """Compute 8.97 readiness percentages."""

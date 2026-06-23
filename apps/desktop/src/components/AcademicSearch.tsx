@@ -12,7 +12,11 @@ interface SearchResult {
   sources: Source[];
 }
 
-export const AcademicSearch: React.FC = () => {
+interface AcademicSearchProps {
+  subjectId: string;
+}
+
+export const AcademicSearch: React.FC<AcademicSearchProps> = ({ subjectId }) => {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<SearchResult | null>(null);
@@ -24,12 +28,10 @@ export const AcademicSearch: React.FC = () => {
 
     setLoading(true);
     try {
-      // Using placeholder subject_id
-      const subject_id = '00000000-0000-0000-0000-000000000000';
       const res = await fetch('http://localhost:8000/api/search/query', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subject_id, question: query }),
+        body: JSON.stringify({ subject_id: subjectId, question: query }),
       });
       const data = await res.json();
       setResult(data);

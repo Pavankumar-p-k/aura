@@ -163,3 +163,13 @@ def evidence_dashboard():
         return {"ok": True, **dash.full_dashboard()}
     finally:
         dash.close()
+
+
+@router.get("/weekly-report")
+def weekly_report(prev_debt: int = 0):
+    """Structured weekly evidence summary with human-readable report."""
+    dash = EvidenceDashboard()
+    try:
+        return {"ok": True, **dash.weekly_report(prev_debt)}
+    finally:
+        dash.close()

@@ -14,7 +14,11 @@ interface Progress {
   error?: string;
 }
 
-export const ResourceUpload: React.FC = () => {
+interface ResourceUploadProps {
+  subjectId: string;
+}
+
+export const ResourceUpload: React.FC<ResourceUploadProps> = ({ subjectId }) => {
   const [resources, setResources] = useState<Resource[]>([]);
   const [uploading, setUploading] = useState(false);
   const [progressMap, setProgressMap] = useState<Record<string, Progress>>({});
@@ -43,10 +47,7 @@ export const ResourceUpload: React.FC = () => {
     formData.append('file', file);
 
     try {
-      // For now, we use a placeholder subject_id until Phase 4 (Graph UI) is ready
-      // In a real flow, the user would select a subject first.
-      const subject_id = '00000000-0000-0000-0000-000000000000'; 
-      const res = await fetch(`http://localhost:8000/api/resources/upload?subject_id=${subject_id}`, {
+      const res = await fetch(`http://localhost:8000/api/resources/upload?subject_id=${subjectId}`, {
         method: 'POST',
         body: formData,
       });
