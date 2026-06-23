@@ -7,6 +7,7 @@ from models import Resource, ResourceChunk, ProcessingJob
 from .parsing_service import ParsingService
 from .vector_service import VectorService
 from .graph_service import GraphService
+from .concept_embedding_service import ConceptEmbeddingService
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -103,7 +104,9 @@ class JobManager:
                             "resource_id": str(resource_id),
                             "subject_id": str(resource.subject_id),
                             "page_number": chunk_data['page_number'],
-                            "text_preview": chunk_data['text'][:200]
+                            "text_preview": chunk_data['text'][:200],
+                            "text": chunk_data['text'],
+                            "concept_id": ""
                         }
                     ))
                     
@@ -121,10 +124,29 @@ class JobManager:
                 self._update_job(job, "EMBEDDING", progress)
 
             # Bulk Save
-            self._update_job(job, "STORING", 95.0)
+            self._update_job(job, "STORING", 90.0)
             if points:
                 self.vector_service.upsert_chunks(points)
                 self.db.add_all(db_chunks)
+                self.db.commit()
+
+            # Semantic routing: assign concept_id to each chunk via centroid search
+            self._update_job(job, "SEMANTIC_ROUTING", 95.0)
+            if points:
+                try:
+                    ces = ConceptEmbeddingService(self.db)
+                    chunk_data = [
+                        {
+                            "chunk_id": db_chunks[idx].id,
+                            "embedding": points[idx].vector,
+                            "text": db_chunks[idx].text,
+                        }
+                        for idx in range(len(points))
+                    ]
+                    assigned = ces.batch_route_chunks(chunk_data, str(resource.subject_id))
+                    logger.info(f"Semantic routing: {assigned}/{len(chunk_data)} chunks assigned")
+                except Exception as sr_e:
+                    logger.warning(f"Semantic routing failed (non-critical): {sr_e}")
             
             # Finalize
             resource.status = "READY"

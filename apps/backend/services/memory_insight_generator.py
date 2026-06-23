@@ -113,13 +113,19 @@ class MemoryInsightGenerator:
 
         prompt = prompts.get(insight_type, prompts["review_due"])
         try:
-            response = completion(
-                model=f"ollama/{settings.LLM_MODEL}",
-                messages=[{"role": "user", "content": prompt}],
-                api_base=settings.OLLAMA_BASE_URL,
-                max_tokens=100,
-            )
-            return response.choices[0].message.content.strip()
+            import httpx
+            with httpx.Client(timeout=30.0) as client:
+                res = client.post(
+                    f"{settings.OLLAMA_BASE_URL}/api/generate",
+                    json={
+                        "model": settings.LLM_MODEL,
+                        "prompt": prompt,
+                        "options": {"num_predict": 100},
+                        "stream": False
+                    }
+                )
+                res.raise_for_status()
+                return res.json().get("response", "").strip()
         except Exception as e:
-            logger.warning(f"LiteLLM surface_text generation failed: {e}")
+            logger.warning(f"Surface text generation failed: {e}")
             return f"Review due for {concept_name}. Mastery: {data.get('score', 0):.0%}."

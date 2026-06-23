@@ -5,28 +5,35 @@ from typing import Optional, Dict
 from sqlalchemy.orm import Session
 
 from models import LearningEvent
-from .vector_service import VectorService
+from services.vector_service import VectorService
 
 logger = logging.getLogger(__name__)
 
 
 class EventLogger:
-    """Non-blocking event logger with Qdrant concept lookup."""
+    """Non-blocking event logger."""
 
     def __init__(self, db: Session):
         self.db = db
-        self.vector_service = VectorService()
 
     async def resolve_concept_id(self, question_text: str, subject_id: str) -> Optional[uuid.UUID]:
+        """Search Qdrant for the question's topic and return matching concept_id."""
         try:
-            query_vectors = await self.vector_service.get_embeddings([question_text])
-            query_vector = query_vectors[0]
-            results = self.vector_service.search_chunks(query_vector, subject_id, limit=1)
-            if results:
-                return uuid.UUID(results[0].payload.get("concept_id", ""))
+            vs = VectorService()
+            vectors = await vs.get_embeddings([question_text])
+            results = vs.search_chunks(vectors[0], subject_id, limit=3)
+            for r in results:
+                raw = (r.payload or {}).get("concept_id", "")
+                if raw and raw.strip():
+                    try:
+                        return uuid.UUID(raw)
+                    except ValueError:
+                        continue
+            logger.debug("No concept_id found in top Qdrant results")
+            return None
         except Exception as e:
-            logger.debug(f"Qdrant concept lookup failed (non-critical): {e}")
-        return None
+            logger.debug(f"resolve_concept_id failed (non-critical): {e}")
+            return None
 
     def log(
         self,

@@ -32,7 +32,7 @@ class Settings(BaseSettings):
 
     # --- AI / LLM Configuration ---
     OLLAMA_BASE_URL: str = "http://localhost:11434"
-    LLM_MODEL: str = "qwen2.5:3b"
+    LLM_MODEL: str = "qwen2.5:7b"
     EMBEDDING_MODEL: str = "nomic-embed-text:latest"
 
     # --- App Settings ---

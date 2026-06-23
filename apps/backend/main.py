@@ -16,7 +16,14 @@ logging.basicConfig(
 )
 logger = logging.getLogger("aura-backend")
 
-from routers import resources, search, graph, memory
+from routers import (resources, search, graph, memory, subjects, exam, agent, planner, research,
+                     evolution, curriculum, reflection, long_term, policy, curriculum_evolution,
+                     semester_coach, source_registry, universal_ingestion, concept_discovery_v2,
+                      evidence_engine, research_validation, conflict, build_benchmark, effectiveness,
+                      outcome_analytics, experiment_platform, policy_learner, meta_learner, learning_warehouse,
+                      experiment_expansion,
+                      evidence_acquisition,
+                      evidence_operations)
 
 # --- APScheduler setup (nightly memory insight generation) ---
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -42,6 +49,21 @@ async def nightly_insight_generation():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Seed default student if none exists
+    try:
+        from sqlalchemy import text
+        from database import SessionLocal
+        db = SessionLocal()
+        sid = "00000000-0000-0000-0000-000000000000"
+        existing = db.execute(text("SELECT id FROM students WHERE id = :sid"), {"sid": sid}).fetchone()
+        if not existing:
+            db.execute(text("INSERT INTO students (id, name, email, degree, semester, created_at) VALUES (:id, :name, :email, :degree, 1, NOW())"), {"id": sid, "name": "Default Student", "email": "default@aura.local", "degree": "Engineering"})
+            db.commit()
+            logger.info(f"Seeded default student: {sid}")
+        db.close()
+    except Exception as e:
+        logger.warning(f"Student seeding skipped: {e}")
+
     scheduler.add_job(nightly_insight_generation, 'cron', hour=2, minute=0, id='nightly_insights')
     scheduler.start()
     logger.info("APScheduler started: nightly insight generation at 02:00")
@@ -59,6 +81,34 @@ app.include_router(resources.router)
 app.include_router(search.router)
 app.include_router(graph.router)
 app.include_router(memory.router)
+app.include_router(subjects.router)
+app.include_router(exam.router)
+app.include_router(agent.router)
+app.include_router(planner.router)
+app.include_router(research.router)
+app.include_router(evolution.router)
+app.include_router(curriculum.router)
+app.include_router(reflection.router)
+app.include_router(long_term.router)
+app.include_router(policy.router)
+app.include_router(curriculum_evolution.router)
+app.include_router(semester_coach.router)
+app.include_router(source_registry.router)
+app.include_router(universal_ingestion.router)
+app.include_router(concept_discovery_v2.router)
+app.include_router(evidence_engine.router)
+app.include_router(research_validation.router)
+app.include_router(conflict.router)
+app.include_router(build_benchmark.router)
+app.include_router(effectiveness.router)
+app.include_router(outcome_analytics.router)
+app.include_router(experiment_platform.router)
+app.include_router(policy_learner.router)
+app.include_router(meta_learner.router)
+app.include_router(learning_warehouse.router)
+app.include_router(experiment_expansion.router)
+app.include_router(evidence_acquisition.router)
+app.include_router(evidence_operations.router)
 
 # Setup CORS
 app.add_middleware(

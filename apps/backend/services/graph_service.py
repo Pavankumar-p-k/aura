@@ -2,23 +2,72 @@ import logging
 import uuid
 import json
 import re
+import asyncio
 from typing import List, Dict, Optional
 from sqlalchemy.orm import Session
 from litellm import completion
-from models import Concept, ConceptDependency, GraphVersion, Resource, ResourceChunk, GraphFeedback
+from pydantic import BaseModel, Field
+from models import Concept, ConceptDependency, GraphVersion, Subject, Resource, ResourceChunk, GraphFeedback
 from config import settings
+from qdrant_client.http import models as rest
+from services.vector_service import VectorService
+from services.concept_embedding_service import ConceptEmbeddingService
 
 logger = logging.getLogger(__name__)
+
+class ExtractedConcept(BaseModel):
+    name: str = Field(description="Concept name")
+    description: str = Field(description="2-3 sentence description")
+    difficulty: int = Field(default=3, ge=1, le=5, description="Difficulty 1-5")
+
+class ExtractedConcepts(BaseModel):
+    concepts: List[ExtractedConcept]
+
+class DetectedDependency(BaseModel):
+    from_concept: str = Field(description="Prerequisite concept name")
+    to_concept: str = Field(description="Dependent concept name")
+    reason: str = Field(description="Why this dependency exists")
+    confidence: float = Field(default=0.8, ge=0, le=1, description="Confidence 0-1")
+
+class DetectedDependencies(BaseModel):
+    dependencies: List[DetectedDependency]
 
 class GraphService:
     def __init__(self, db: Session):
         self.db = db
 
+    async def _ollama_generate_json(self, prompt: str, response_model: type, max_retries: int = 3) -> Optional[dict]:
+        """Call Ollama raw /api/generate with format:json and retry logic."""
+        import httpx
+        for attempt in range(max_retries):
+            try:
+                async with httpx.AsyncClient(timeout=120.0) as client:
+                    res = await client.post(
+                        f"{settings.OLLAMA_BASE_URL}/api/generate",
+                        json={
+                            "model": settings.LLM_MODEL,
+                            "prompt": prompt,
+                            "options": {"num_predict": 2048},
+                            "format": "json",
+                            "keep_alive": "24h",
+                            "stream": False
+                        }
+                    )
+                    res.raise_for_status()
+                    data = res.json()
+                    raw = data.get("response", "")
+                    parsed = json.loads(raw)
+                    validated = response_model.model_validate(parsed)
+                    return validated.model_dump()
+            except Exception as e:
+                logger.warning(f"Attempt {attempt+1}/{max_retries} failed: {e}")
+                if attempt < max_retries - 1:
+                    await asyncio.sleep(1.5 ** attempt)
+        logger.error(f"All {max_retries} attempts failed for prompt")
+        return None
+
     async def generate_graph(self, subject_id: uuid.UUID, resource_id: Optional[uuid.UUID] = None):
-        """
-        AI Pipeline: Extract concepts -> Detect dependencies -> Save Version.
-        """
-        # 1. Fetch Context (Sample chunks evenly across the resource)
+        """AI Pipeline: Extract concepts -> Detect dependencies -> Save Version."""
         query = self.db.query(ResourceChunk)
         if resource_id:
             query = query.filter(ResourceChunk.resource_id == resource_id)
@@ -26,7 +75,6 @@ class GraphService:
         total = query.count()
         sample_size = min(50, total)
         if total > sample_size:
-            # Take blocks of consecutive chunks from early, mid, and late sections
             block_size = min(15, total // 5)
             positions = [0, total // 4, total // 2, 3 * total // 4, total - block_size]
             selected = []
@@ -43,10 +91,12 @@ class GraphService:
 
         context_text = "\n\n".join([c.text for c in chunks])
 
-        # 2. Extract Concepts
-        extracted_concepts = await self._extract_concepts(context_text)
-        
-        # 3. Save Concepts & Create Version
+        # Look up subject name for generic prompt
+        subject = self.db.query(Subject).filter(Subject.id == subject_id).first()
+        domain = subject.name if subject else "this subject"
+
+        extracted_concepts = await self._extract_concepts(context_text, domain)
+
         version_number = self.db.query(GraphVersion).filter(GraphVersion.subject_id == subject_id).count() + 1
         version = GraphVersion(
             id=uuid.uuid4(),
@@ -57,20 +107,19 @@ class GraphService:
         )
         self.db.add(version)
 
-        # Collect chunks for description generation
         if not chunks:
             query = self.db.query(ResourceChunk)
             if resource_id:
                 query = query.filter(ResourceChunk.resource_id == resource_id)
             chunks = query.limit(50).all()
-        
+
         db_concepts = []
         for c in extracted_concepts:
             existing = self.db.query(Concept).filter(
-                Concept.subject_id == subject_id, 
+                Concept.subject_id == subject_id,
                 Concept.name == c['name']
             ).first()
-            
+
             if not existing:
                 desc = c.get('description', '') or ''
                 if len(desc.strip()) < 10:
@@ -85,17 +134,14 @@ class GraphService:
                 self.db.add(concept)
                 db_concepts.append(concept)
             else:
-                # Update empty descriptions on existing concepts
                 if not existing.description or len(existing.description.strip()) < 10:
                     existing.description = self._fill_description(c['name'], chunks)
                 db_concepts.append(existing)
-        
+
         self.db.commit()
 
-        # 4. Detect Dependencies
         dependencies = await self._detect_dependencies(db_concepts, context_text)
 
-        # Build set of already-linked names
         linked_names = set()
         for dep in dependencies:
             from_c = next((c for c in db_concepts if c.name == dep['from']), None)
@@ -113,11 +159,9 @@ class GraphService:
                 linked_names.add(from_c.name)
                 linked_names.add(to_c.name)
 
-        # Supplement with keyword co-occurrence edges for unlinked concepts
         unlinked = [c for c in db_concepts if c.name not in linked_names]
         if unlinked and chunks:
             chunk_texts = [(chunk.text or '').lower() for chunk in chunks]
-            # Build adjacency for cycle detection
             existing_adj = {}
             for dep in dependencies:
                 existing_adj.setdefault(dep['from'], set()).add(dep['to'])
@@ -134,7 +178,6 @@ class GraphService:
                                 if other.name == c.name or other.name in linked_names:
                                     continue
                                 if other.name.lower() in neighbor_text:
-                                    # Cycle check: would other -> c create a cycle?
                                     visited = set([other.name])
                                     stack = [c.name]
                                     would_cycle = False
@@ -166,7 +209,6 @@ class GraphService:
                             if c.name in linked_names:
                                 break
                     if c.name not in linked_names:
-                        # Still unlinked — link to the first LLM-detected concept
                         for first in db_concepts:
                             if first.name != c.name:
                                 dep = ConceptDependency(
@@ -180,8 +222,7 @@ class GraphService:
                                 self.db.add(dep)
                                 linked_names.add(c.name)
                                 break
-        
-        # Post-generation cleanup: fill empty descriptions for ALL subject concepts
+
         for ec in self.db.query(Concept).filter(
             Concept.subject_id == subject_id,
             Concept.description == None
@@ -193,11 +234,92 @@ class GraphService:
         ).all():
             ec.description = self._fill_description(ec.name, chunks)
         self.db.commit()
+
+        # Tag chunks with concept_ids for Memory-RAG fusion
+        try:
+            self.tag_chunks_with_concepts(subject_id, db_concepts)
+        except Exception as te:
+            logger.warning(f"Concept tagging failed (non-critical): {te}")
+
         return version
+
+    def tag_chunks_with_concepts(self, subject_id: uuid.UUID, concepts: list = None):
+        """Tag chunks using semantic concept routing instead of substring matching.
+
+        Refreshes concept centroids first, then routes all chunks for this subject
+        through the ConceptEmbeddingService. Falls back to substring match for any
+        chunks that remain unassigned (graceful degradation).
+        """
+        logger = logging.getLogger(__name__)
+        ces = ConceptEmbeddingService(self.db)
+
+        # Step 1: Refresh centroids for the concepts that were just created
+        if concepts:
+            for c in concepts:
+                try:
+                    ces.refresh_centroid(c)
+                except Exception as e:
+                    logger.warning(f"Centroid refresh skipped for {c.name}: {e}")
+        else:
+            concepts = self.db.query(Concept).filter(
+                Concept.subject_id == subject_id
+            ).all()
+            ces.refresh_all_centroids(subject_id)
+
+        # Step 2: Route all unassigned chunks via semantic search
+        assigned = ces.backfill_unassigned_chunks(subject_id)
+
+        # Step 3: Graceful degradation — any remaining unassigned chunks get
+        # substring matching as a fallback
+        vs = VectorService()
+        remaining = []
+        for c in concepts:
+            resource_ids = [str(r.id) for r in self.db.query(Resource.id).filter(
+                Resource.subject_id == subject_id
+            ).all()]
+            for rid in resource_ids:
+                offset = None
+                while True:
+                    pts, offset = vs.qdrant.scroll(
+                        collection_name=vs.collection_name,
+                        limit=100,
+                        offset=offset,
+                        scroll_filter=rest.Filter(
+                            must=[rest.FieldCondition(
+                                key="resource_id",
+                                match=rest.MatchValue(value=rid)
+                            )]
+                        ),
+                        with_payload=True,
+                        with_vectors=False,
+                    )
+                    for p in pts:
+                        if not p.payload.get("concept_id", ""):
+                            remaining.append(p)
+                    if offset is None:
+                        break
+
+        fallback_tagged = 0
+        for pt in remaining:
+            text = (pt.payload.get("text") or pt.payload.get("text_preview") or "").lower()
+            matched = [c for c in concepts if c.name.lower() in text]
+            if matched:
+                vs.qdrant.set_payload(
+                    collection_name=vs.collection_name,
+                    payload={"concept_id": str(matched[0].id)},
+                    points=[pt.id]
+                )
+                fallback_tagged += 1
+
+        if fallback_tagged:
+            logger.info(f"Fallback substring tagging: {fallback_tagged} chunks")
+
+        total = assigned + fallback_tagged
+        logger.info(f"Semantic tagging complete: {total} chunks tagged for subject {subject_id}")
+        return total
 
     @staticmethod
     def _fill_description(name: str, chunks: list) -> str:
-        """Find the best chunk that mentions this concept and use it as description."""
         name_lower = name.lower()
         seen = set()
         for chunk in chunks:
@@ -207,7 +329,6 @@ class GraphService:
                 if len(words) > 10:
                     return ' '.join(words[:50])
             seen.add(chunk.id)
-        # Fallback: query any chunk containing the name
         try:
             from database import SessionLocal
             from models import ResourceChunk
@@ -224,99 +345,48 @@ class GraphService:
             pass
         return f"A core concept in {name}, covering key principles and practices in this domain."
 
-    @staticmethod
-    def _extract_json(text: str):
-        """Extract JSON from model response that may include markdown or prose."""
-        # Try to find JSON array or object in the response
-        text = text.strip()
-        # Remove markdown code fences
-        text = re.sub(r'^```(?:json)?\s*', '', text)
-        text = re.sub(r'\s*```$', '', text)
-        # Find first [ or { and try to parse from there
-        for start_char, end_char in [('[', ']'), ('{', '}')]:
-            start = text.find(start_char)
-            if start >= 0:
-                # Find matching end
-                depth = 0
-                for i in range(start, len(text)):
-                    if text[i] == start_char: depth += 1
-                    elif text[i] == end_char: depth -= 1
-                    if depth == 0:
-                        candidate = text[start:i+1]
-                        try:
-                            return json.loads(candidate)
-                        except json.JSONDecodeError:
-                            continue
-        # Last resort: try parsing the whole thing
-        return json.loads(text)
+    async def _extract_concepts(self, context: str, domain: str) -> List[Dict]:
+        prompt = f"""Extract individual concepts from the text below about {domain}.
+Each concept should be a specific, teachable topic (e.g., "Process", "Thread", "Paging", "Semaphore", "Deadlock").
+DO NOT extract broad course-level categories like "Computer Science" or "Algorithms".
+Focus on the most granular, specific topics mentioned.
+Every concept MUST have a non-empty description (2-3 sentences).
+Return a JSON object with a "concepts" array of objects with "name", "description", and "difficulty" (1-5).
 
-    async def _extract_concepts(self, context: str) -> List[Dict]:
-        prompt = f"""
-        Extract individual operating-system-level concepts from the text below.
-        Each concept should be a specific, teachable topic (e.g., "Process", "Thread", "Paging", "Semaphore", "Deadlock").
-        DO NOT extract broad course-level categories like "Computer Science" or "Algorithms".
-        Focus on the most granular, specific topics mentioned.
-        Every concept MUST have a non-empty description (2-3 sentences).
-        Return ONLY a JSON array of objects with 'name', 'description', and 'difficulty' (1-5).
-        Do not include any text outside the JSON array.
-        
-        TEXT:
-        {context[:8000]}
-        """
-        try:
-            response = completion(
-                model=f"ollama/{settings.LLM_MODEL}",
-                messages=[{"role": "user", "content": prompt}],
-                api_base=settings.OLLAMA_BASE_URL,
-            )
-            content = response.choices[0].message.content
-            data = self._extract_json(content)
-            if isinstance(data, dict):
-                if 'name' in data and 'description' in data:
-                    return [data]
-                for key in ('concepts', 'objects', 'items', 'topics', 'results'):
-                    if key in data:
-                        val = data[key]
-                        return val if isinstance(val, list) else [val]
-                return []
-            return data if isinstance(data, list) else [data]
-        except Exception as e:
-            logger.error(f"Concept extraction failed: {e}")
-            return []
+TEXT:
+{context[:8000]}"""
+
+        result = await self._ollama_generate_json(prompt, ExtractedConcepts)
+        if result and result.get('concepts'):
+            return result['concepts']
+        logger.warning("Concept extraction returned empty, using fallback")
+        return []
 
     async def _detect_dependencies(self, concepts: List[Concept], context: str) -> List[Dict]:
+        all_deps = []
         concept_names = [c.name for c in concepts]
-        prompt = f"""
-        Given these concepts: {", ".join(concept_names)}
-        Identify ALL prerequisite relationships between them (A must be understood before B).
-        Every concept should appear in at least one edge (either as source or target).
-        Connect each concept to related concepts whenever possible.
-        Return ONLY a JSON array of objects with 'from', 'to', 'reason', and 'confidence' (0-1).
-        Do not include any text outside the JSON array.
-        
-        CONTEXT:
-        {context[:4000]}
-        """
-        try:
-            response = completion(
-                model=f"ollama/{settings.LLM_MODEL}",
-                messages=[{"role": "user", "content": prompt}],
-                api_base=settings.OLLAMA_BASE_URL,
-            )
-            content = response.choices[0].message.content
-            data = self._extract_json(content)
-            if isinstance(data, dict):
-                if 'from' in data and 'to' in data:
-                    return [data]
-                for key in ('dependencies', 'objects', 'items', 'edges', 'relationships'):
-                    if key in data:
-                        val = data[key]
-                        return val if isinstance(val, list) else [val]
-                return []
-            return data if isinstance(data, list) else [data]
-        except Exception as e:
-            logger.error(f"Dependency detection failed: {e}")
-            return []
+
+        batch_size = 6
+        for i in range(0, len(concept_names), batch_size):
+            batch = concept_names[i:i + batch_size]
+            prompt = f"""Given these concepts: {", ".join(batch)}
+Identify ALL prerequisite relationships between them (A must be understood before B).
+Every concept in the list should appear in at least one edge.
+Connect each concept to related concepts whenever possible.
+Return a JSON object with a "dependencies" array of objects with "from_concept", "to_concept", "reason", and "confidence" (0-1).
+
+CONTEXT:
+{context[:4000]}"""
+
+            result = await self._ollama_generate_json(prompt, DetectedDependencies)
+            if result and result.get('dependencies'):
+                for dep in result['dependencies']:
+                    dep['from'] = dep.pop('from_concept')
+                    dep['to'] = dep.pop('to_concept')
+                all_deps.extend(result['dependencies'])
+            await asyncio.sleep(0.5)
+
+        return all_deps
 
     def log_feedback(self, student_id: uuid.UUID, subject_id: uuid.UUID, action: str, before: Dict, after: Dict):
         feedback = GraphFeedback(
