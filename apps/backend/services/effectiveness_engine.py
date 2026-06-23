@@ -95,13 +95,19 @@ class EffectivenessEngine:
         lesson_id: Optional[str] = None,
         quiz_id: Optional[str] = None,
     ) -> dict:
-        """Complete an intervention: capture post-state and compute ELG."""
+        """Complete an intervention: capture post-state and compute ELG.
+
+        Idempotent guard: returns error if already completed to prevent
+        downstream corruption of ELG, rankings, experiments, and policies.
+        """
         iid = uuid.UUID(intervention_id)
         intervention = self.db.query(LearningIntervention).filter(
             LearningIntervention.id == iid
         ).first()
         if not intervention:
             return {"error": "Intervention not found"}
+        if intervention.completed_at is not None:
+            return {"error": "Intervention already completed", "id": intervention_id}
 
         # Capture post-state
         post_mastery = self._get_mastery(intervention.student_id, intervention.concept_id)

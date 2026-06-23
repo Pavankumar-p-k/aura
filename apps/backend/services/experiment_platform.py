@@ -197,7 +197,11 @@ class ExperimentPlatform:
         }
 
     def record_outcome(self, assignment_id: str, intervention_id: str) -> dict:
-        """Link an intervention to an assignment after it completes."""
+        """Link an intervention to an assignment after it completes.
+
+        Idempotent guard: prevents double-linking on both the assignment
+        and the intervention side to avoid inflating experiment counts.
+        """
         aid = uuid.UUID(assignment_id)
         iid = uuid.UUID(intervention_id)
 
@@ -206,12 +210,24 @@ class ExperimentPlatform:
         ).first()
         if not assignment:
             return {"error": "Assignment not found"}
+        if assignment.intervention_id is not None:
+            return {"error": "Assignment already has an outcome recorded",
+                    "existing_intervention_id": str(assignment.intervention_id)}
 
         intervention = self.db.query(LearningIntervention).filter(
             LearningIntervention.id == iid
         ).first()
         if not intervention:
             return {"error": "Intervention not found"}
+
+        # Ensure this intervention isn't already linked to a different assignment
+        existing_link = self.db.query(ExperimentAssignment).filter(
+            ExperimentAssignment.intervention_id == iid,
+            ExperimentAssignment.id != aid,
+        ).first()
+        if existing_link:
+            return {"error": "Intervention already linked to a different assignment",
+                    "existing_assignment_id": str(existing_link.id)}
 
         assignment.intervention_id = iid
         self.db.commit()
@@ -417,10 +433,11 @@ class ExperimentPlatform:
         tie_counts = defaultdict(int)
         for val, _, _ in combined:
             tie_counts[val] += 1
-        tie_correction = sum(t**3 - t for t in tie_counts.values() if t > 1) / (
-            12 * (n1 + n2) * (n1 + n2 - 1)
+        N = n1 + n2
+        tie_adjustment = sum(t**3 - t for t in tie_counts.values() if t > 1) / (
+            N * (N - 1)
         )
-        sigma = math.sqrt(n1 * n2 / 12.0 * ((n1 + n2 + 1) - tie_correction))
+        sigma = math.sqrt(n1 * n2 / 12.0 * ((N + 1) - tie_adjustment))
 
         if sigma == 0:
             return 1.0

@@ -260,30 +260,39 @@ class ExperimentCampaigns:
     def create_experiments_for_campaigns(self) -> list[dict]:
         """Auto-create LearningExperiment rows for each campaign that needs data.
 
-        Returns list of created experiment records.
+        Creates experiments in 'draft' status and immediately starts them
+        so they are visible to the experiment traffic router.
         """
+        from services.experiment_platform import ExperimentPlatform
+
         created = []
-        for c in CAMPAIGN_DEFINITIONS:
-            existing = self.db.query(LearningExperiment).filter(
-                LearningExperiment.name == c["name"],
-            ).first()
-            if existing:
-                continue
-            experiment = LearningExperiment(
-                id=uuid.uuid4(),
-                name=c["name"],
-                description=c["description"],
-                control_arm=c["control_arm"],
-                treatment_arm=c["treatment_arm"],
-                status="active",
-                min_samples=c["target_per_arm"],
-                confidence_threshold=0.05,
-                created_at=datetime.now(timezone.utc),
-            )
-            self.db.add(experiment)
-            created.append(c["id"])
-        if created:
-            self.db.commit()
+        platform = ExperimentPlatform()
+        try:
+            for c in CAMPAIGN_DEFINITIONS:
+                existing = self.db.query(LearningExperiment).filter(
+                    LearningExperiment.name == c["name"],
+                ).first()
+                if existing:
+                    continue
+                experiment = LearningExperiment(
+                    id=uuid.uuid4(),
+                    name=c["name"],
+                    description=c["description"],
+                    control_arm=c["control_arm"],
+                    treatment_arm=c["treatment_arm"],
+                    status="draft",
+                    min_samples=c["target_per_arm"],
+                    confidence_threshold=0.05,
+                    created_at=datetime.now(timezone.utc),
+                )
+                self.db.add(experiment)
+                self.db.commit()
+
+                # Auto-start so the traffic router picks it up
+                platform.start_experiment(str(experiment.id))
+                created.append(c["id"])
+        finally:
+            platform.close()
         return created
 
     def get_campaign_progress(self) -> dict:

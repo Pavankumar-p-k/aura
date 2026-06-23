@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from typing import Optional, List
 from services.evidence_engine import EvidenceEngine
 
-router = APIRouter(prefix="/api/evidence", tags=["evidence"])
+router = APIRouter(prefix="/api/evidence-engine", tags=["evidence"])
 
 
 class AddEvidenceRequest(BaseModel):
