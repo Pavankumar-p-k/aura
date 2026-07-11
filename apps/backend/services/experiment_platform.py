@@ -162,21 +162,13 @@ class ExperimentPlatform:
                 "message": "Already assigned",
             }
 
-        # Random assignment (balanced)
-        control_count = self.db.query(ExperimentAssignment).filter(
-            ExperimentAssignment.experiment_id == eid,
-            ExperimentAssignment.arm == "control",
-        ).count()
-        treatment_count = self.db.query(ExperimentAssignment).filter(
-            ExperimentAssignment.experiment_id == eid,
-            ExperimentAssignment.arm == "treatment",
-        ).count()
-
-        # Balance: assign to the arm with fewer assignments
-        if control_count <= treatment_count:
-            arm = "control"
-        else:
-            arm = "treatment"
+        # Seeded random assignment (deterministic per student+concept+experiment)
+        # Uses a seeded PRNG so repeated calls for the same triple always
+        # return the same arm (idempotent), while different triples get
+        # independent random assignments.
+        seed_str = f"{experiment_id}:{student_id}:{concept_id}"
+        rng = random.Random(seed_str)
+        arm = "control" if rng.random() < 0.5 else "treatment"
 
         assignment = ExperimentAssignment(
             id=uuid.uuid4(),
@@ -274,7 +266,7 @@ class ExperimentPlatform:
             if iv and iv.success_score is not None:
                 outcome = {
                     "elg": iv.success_score,
-                    "mastery_gain": (iv.post_mastery or iv.pre_mastery) - iv.pre_mastery,
+                    "mastery_gain": (iv.post_mastery if iv.post_mastery is not None else iv.pre_mastery) - iv.pre_mastery,
                 }
                 if a.arm == "control":
                     control_outcomes.append(outcome)

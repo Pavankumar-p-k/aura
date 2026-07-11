@@ -349,12 +349,12 @@ class EffectivenessEngine:
 
         scores = [i.success_score for i in interventions]
         mastery_gains = [
-            (i.post_mastery or i.pre_mastery) - i.pre_mastery
+            (i.post_mastery if i.post_mastery is not None else i.pre_mastery) - i.pre_mastery
             for i in interventions
             if i.post_mastery is not None
         ]
         retention_gains = [
-            -((i.post_forgetting_risk or i.pre_forgetting_risk) - i.pre_forgetting_risk)
+            -((i.post_forgetting_risk if i.post_forgetting_risk is not None else i.pre_forgetting_risk) - i.pre_forgetting_risk)
             for i in interventions
             if i.post_forgetting_risk is not None
         ]
@@ -429,9 +429,9 @@ class EffectivenessEngine:
         fields = [
             ("success_score", lambda i: i.success_score),
             ("raw_elg", lambda i: i.raw_elg),
-            ("mastery_gain", lambda i: (i.post_mastery or i.pre_mastery) - i.pre_mastery),
-            ("retention_gain", lambda i: -((i.post_forgetting_risk or i.pre_forgetting_risk) - i.pre_forgetting_risk)),
-            ("velocity_gain", lambda i: (i.post_velocity or 0) - (i.pre_velocity or 0)),
+            ("mastery_gain", lambda i: (i.post_mastery if i.post_mastery is not None else i.pre_mastery) - i.pre_mastery),
+            ("retention_gain", lambda i: -((i.post_forgetting_risk if i.post_forgetting_risk is not None else i.pre_forgetting_risk) - i.pre_forgetting_risk)),
+            ("velocity_gain", lambda i: (i.post_velocity if i.post_velocity is not None else 0) - (i.pre_velocity if i.pre_velocity is not None else 0)),
         ]
 
         components = {

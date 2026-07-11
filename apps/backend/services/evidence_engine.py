@@ -251,7 +251,7 @@ class EvidenceEngine:
 
     def _compute_weight(self, source_id: uuid.UUID, relation_type: str) -> float:
         """Compute evidence weight based on source authority."""
-        base_weight = 1.0
+        base_weight = 0.3
 
         # Source type authority
         source = self.db.query(KnowledgeSource).filter(
@@ -264,7 +264,7 @@ class EvidenceEngine:
                 "website": 0.5, "video": 0.5,
                 "notebook": 0.4, "code": 0.3,
             }
-            base_weight = type_weights.get(source.source_type, 0.5)
+            base_weight = type_weights.get(source.source_type, 0.3)
 
         # Contradictory evidence gets lower weight by default
         if relation_type == "contradict":

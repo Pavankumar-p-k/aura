@@ -386,6 +386,12 @@ class ExperimentMonitor:
             return {"power": 0, "observed_effect_size": 0,
                     "message": "Not enough data for power analysis"}
 
+        # Load experiment to get confidence threshold
+        exp = self.db.query(LearningExperiment).filter(
+            LearningExperiment.id == eid
+        ).first()
+        alpha = exp.confidence_threshold if exp else 0.05
+
         control_scores = []
         treatment_scores = []
         assignments = self.db.query(ExperimentAssignment).filter(
@@ -403,34 +409,33 @@ class ExperimentMonitor:
                 else:
                     treatment_scores.append(iv.success_score)
 
-        if len(control_scores) < 2 or len(treatment_scores) < 2:
+        n1 = len(control_scores)
+        n2 = len(treatment_scores)
+        if n1 < 2 or n2 < 2:
             return {"power": 0, "observed_effect_size": 0,
                     "message": "Not enough completed outcomes"}
 
-        c_mean = sum(control_scores) / len(control_scores)
-        t_mean = sum(treatment_scores) / len(treatment_scores)
+        c_mean = sum(control_scores) / n1
+        t_mean = sum(treatment_scores) / n2
         c_std = statistics.stdev(control_scores)
         t_std = statistics.stdev(treatment_scores)
 
         # Pooled std
         pooled_std = math.sqrt(
-            ((len(control_scores) - 1) * c_std ** 2 +
-             (len(treatment_scores) - 1) * t_std ** 2) /
-            (len(control_scores) + len(treatment_scores) - 2)
+            ((n1 - 1) * c_std ** 2 +
+             (n2 - 1) * t_std ** 2) /
+            (n1 + n2 - 2)
         )
         cohens_d = (t_mean - c_mean) / pooled_std if pooled_std > 0 else 0
 
         # Approximate power using normal approximation
-        # With n = target per arm, non-centrality = d * sqrt(n/2)
-        if target > 0:
-            ncp = abs(cohens_d) * math.sqrt(target / 2)
-            # Approximate power: P(Z > 1.96 - ncp) for two-sided test
-            z_crit = 1.96
-            z_power = ncp - z_crit
-            # Convert z-score to probability (approximation)
-            power = self._normal_cdf(z_power) if z_power > -4 else 0
-        else:
-            power = 0
+        # Non-centrality parameter uses actual current sample sizes, not target
+        ncp = abs(cohens_d) * math.sqrt(n1 * n2 / (n1 + n2))
+        # Dynamic z_crit from experiment's confidence threshold
+        z_crit = self._norm_ppf(1.0 - alpha / 2)
+        z_power = ncp - z_crit
+        # Convert z-score to probability (approximation)
+        power = self._normal_cdf(z_power) if z_power > -4 else 0
 
         return {
             "power": round(power, 4),
@@ -462,6 +467,39 @@ class ExperimentMonitor:
         phi = math.exp(-z * z / 2) / math.sqrt(2 * math.pi)
         cdf = 1.0 - phi * (b1 * t + b2 * t ** 2 + b3 * t ** 3 + b4 * t ** 4 + b5 * t ** 5)
         return cdf if z >= 0 else 1.0 - cdf
+
+    def _norm_ppf(self, p: float) -> float:
+        """Approximate standard normal PPF (inverse CDF).
+
+        Uses Peter Acklam's rational approximation with the same
+        Abramowitz & Stegun coefficients as _normal_cdf for consistency.
+        """
+        if p <= 0.0:
+            return -6.0
+        if p >= 1.0:
+            return 6.0
+        a = [-3.969683028665376e+01, 2.209460984245205e+02,
+             -2.759285104469687e+02, 1.383577518672690e+02,
+             -3.066479806614716e+01, 2.506628277459239e+00]
+        b = [-5.447609879822406e+01, 1.615858368580409e+02,
+             -1.556989798598866e+02, 6.680131188771972e+01,
+             -1.328068155288572e+01]
+        c = [-7.784894002430293e-03, -3.223964580411365e-01,
+             -2.400758277161838e+00, -2.549732539343734e+00,
+             4.374664141464968e+00, 2.938163982698783e+00]
+        d = [7.784695709041462e-03, 3.224671290700398e-01,
+             2.445134137142996e+00, 3.754408661907416e+00]
+        if p < 0.02425:
+            q = math.sqrt(-2.0 * math.log(p))
+            z = (((((c[0]*q + c[1])*q + c[2])*q + c[3])*q + c[4])*q + c[5]) / ((((d[0]*q + d[1])*q + d[2])*q + d[3])*q + 1.0)
+        elif p <= 0.97575:
+            q = p - 0.5
+            r = q * q
+            z = (((((a[0]*r + a[1])*r + a[2])*r + a[3])*r + a[4])*r + a[5]) * q / (((((b[0]*r + b[1])*r + b[2])*r + b[3])*r + b[4])*r + 1.0)
+        else:
+            q = math.sqrt(-2.0 * math.log(1.0 - p))
+            z = -(((((c[0]*q + c[1])*q + c[2])*q + c[3])*q + c[4])*q + c[5]) / ((((d[0]*q + d[1])*q + d[2])*q + d[3])*q + 1.0)
+        return z
 
     def overview(self) -> dict:
         """Summary across all experiments."""
