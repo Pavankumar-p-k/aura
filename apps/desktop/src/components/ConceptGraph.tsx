@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   ReactFlow,
   useNodesState,
@@ -14,7 +14,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import dagre from 'dagre';
-import { Database, Network, Loader2, RefreshCw, Save } from 'lucide-react';
+import { Database, Loader2, RefreshCw } from 'lucide-react';
 import ConceptNode from './ConceptNode';
 
 const nodeTypes = {
@@ -56,20 +56,20 @@ const getLayoutedElements = (nodes: Node[], edges: Edge[], direction = 'TB') => 
 
 interface ConceptGraphProps {
   subjectId: string;
+  studentId: string;
+  apiBase: string;
 }
 
-export const ConceptGraph: React.FC<ConceptGraphProps> = ({ subjectId }) => {
+export const ConceptGraph: React.FC<ConceptGraphProps> = ({ subjectId, studentId, apiBase }) => {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
 
-  const student_id = '00000000-0000-0000-0000-000000000000'; // Placeholder
-
   const fetchGraph = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`http://localhost:8000/api/graph/${subjectId}`);
+      const res = await fetch(`${apiBase}/api/graph/${subjectId}`);
       const data = await res.json();
       
       const initialNodes: Node[] = data.nodes.map((n: any) => ({
@@ -109,7 +109,7 @@ export const ConceptGraph: React.FC<ConceptGraphProps> = ({ subjectId }) => {
   const handleGenerate = async () => {
     setGenerating(true);
     try {
-      await fetch(`http://localhost:8000/api/graph/generate?subject_id=${subjectId}`, { method: 'POST' });
+      await fetch(`${apiBase}/api/graph/generate?subject_id=${subjectId}`, { method: 'POST' });
       fetchGraph();
     } catch (err) {
       console.error('Generation failed:', err);
@@ -123,14 +123,13 @@ export const ConceptGraph: React.FC<ConceptGraphProps> = ({ subjectId }) => {
       const newEdge = { ...params, animated: true, markerEnd: { type: MarkerType.ArrowClosed } };
       setEdges((eds) => addEdge(newEdge, eds));
       
-      // Persist to backend
       try {
-        await fetch(`http://localhost:8000/api/graph/edge`, {
+        await fetch(`${apiBase}/api/graph/edge`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             subject_id: subjectId,
-            student_id,
+            student_id: studentId,
             from_concept_id: params.source,
             to_concept_id: params.target,
             action: 'ADD'

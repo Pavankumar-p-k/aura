@@ -15,6 +15,15 @@ from services.memory_insight_generator import MemoryInsightGenerator
 router = APIRouter(prefix="/api/memory", tags=["memory"])
 
 
+@router.get("/students")
+async def list_students(db: Session = Depends(get_db)):
+    students = db.query(Student).order_by(Student.name).all()
+    return [
+        {"id": str(s.id), "name": s.name, "email": s.email}
+        for s in students
+    ]
+
+
 class EventCreate(BaseModel):
     student_id: uuid.UUID
     event_type: str

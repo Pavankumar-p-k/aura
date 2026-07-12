@@ -16,17 +16,17 @@ interface Progress {
 
 interface ResourceUploadProps {
   subjectId: string;
+  apiBase: string;
 }
 
-export const ResourceUpload: React.FC<ResourceUploadProps> = ({ subjectId }) => {
+export const ResourceUpload: React.FC<ResourceUploadProps> = ({ subjectId, apiBase }) => {
   const [resources, setResources] = useState<Resource[]>([]);
   const [uploading, setUploading] = useState(false);
   const [progressMap, setProgressMap] = useState<Record<string, Progress>>({});
 
-  // Fetch existing resources
   const fetchResources = async () => {
     try {
-      const res = await fetch('http://localhost:8000/api/resources');
+      const res = await fetch(`${apiBase}/api/resources`);
       const data = await res.json();
       setResources(data);
     } catch (err) {
@@ -47,7 +47,7 @@ export const ResourceUpload: React.FC<ResourceUploadProps> = ({ subjectId }) => 
     formData.append('file', file);
 
     try {
-      const res = await fetch(`http://localhost:8000/api/resources/upload?subject_id=${subjectId}`, {
+      const res = await fetch(`${apiBase}/api/resources/upload?subject_id=${subjectId}`, {
         method: 'POST',
         body: formData,
       });
@@ -65,7 +65,7 @@ export const ResourceUpload: React.FC<ResourceUploadProps> = ({ subjectId }) => 
   };
 
   const startProgressTracking = (resourceId: string) => {
-    const eventSource = new EventSource(`http://localhost:8000/api/resources/${resourceId}/progress`);
+    const eventSource = new EventSource(`${apiBase}/api/resources/${resourceId}/progress`);
     
     eventSource.onmessage = (event) => {
       const data: Progress = JSON.parse(event.data);
@@ -84,7 +84,7 @@ export const ResourceUpload: React.FC<ResourceUploadProps> = ({ subjectId }) => 
 
   const deleteResource = async (id: string) => {
     try {
-      await fetch(`http://localhost:8000/api/resources/${id}`, { method: 'DELETE' });
+      await fetch(`${apiBase}/api/resources/${id}`, { method: 'DELETE' });
       fetchResources();
     } catch (err) {
       console.error('Delete failed:', err);

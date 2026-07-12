@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Brain, AlertTriangle, Clock, TrendingUp, Search, ChevronRight, Loader2 } from 'lucide-react';
+import { Brain, AlertTriangle, Clock, TrendingUp, Search, Loader2 } from 'lucide-react';
 
 interface ReviewItem {
   concept_id: string;
@@ -53,37 +53,22 @@ const MasteryRing: React.FC<{ score: number; size?: number }> = ({ score, size =
   );
 };
 
-const MiniBarChart: React.FC<{ data: VelocityPoint[] }> = ({ data }) => {
-  const max = Math.max(...data.map(d => d.concepts_reviewed), 1);
-  return (
-    <div className="velocity-chart">
-      {data.map((point, i) => (
-        <div key={i} className="bar-column" title={`${point.week}: ${point.concepts_reviewed}`}>
-          <div
-            className="bar"
-            style={{ height: `${(point.concepts_reviewed / max) * 100}%` }}
-          />
-        </div>
-      ))}
-    </div>
-  );
-};
-
 interface MemoryDashboardProps {
   studentId: string;
+  apiBase: string;
 }
 
-export const MemoryDashboard: React.FC<MemoryDashboardProps> = ({ studentId }) => {
+export const MemoryDashboard: React.FC<MemoryDashboardProps> = ({ studentId, apiBase }) => {
   const [reviewQueue, setReviewQueue] = useState<ReviewItem[]>([]);
   const [insights, setInsights] = useState<Insight[]>([]);
   const [velocity, setVelocity] = useState<VelocityPoint[]>([]);
   const [historyQuery, setHistoryQuery] = useState('');
-  const [historyResult, setHistoryResult] = useState<any[] | null>(null);
+  const [historyResult, setHistoryResult] = useState<any | null>(null);
   const [loading, setLoading] = useState({ queue: true, insights: true, velocity: true, history: false });
 
   const fetchReviewQueue = async () => {
     try {
-      const res = await fetch(`http://localhost:8000/api/memory/review-queue?student_id=${studentId}`);
+      const res = await fetch(`${apiBase}/api/memory/review-queue?student_id=${studentId}`);
       if (res.ok) setReviewQueue(await res.json());
     } catch (e) { console.error('Failed to fetch review queue:', e); }
     finally { setLoading(q => ({ ...q, queue: false })); }
@@ -91,7 +76,7 @@ export const MemoryDashboard: React.FC<MemoryDashboardProps> = ({ studentId }) =
 
   const fetchInsights = async () => {
     try {
-      const res = await fetch(`http://localhost:8000/api/memory/insights?student_id=${studentId}`);
+      const res = await fetch(`${apiBase}/api/memory/insights?student_id=${studentId}`);
       if (res.ok) setInsights(await res.json());
     } catch (e) { console.error('Failed to fetch insights:', e); }
     finally { setLoading(q => ({ ...q, insights: false })); }
@@ -99,7 +84,7 @@ export const MemoryDashboard: React.FC<MemoryDashboardProps> = ({ studentId }) =
 
   const fetchVelocity = async () => {
     try {
-      const res = await fetch(`http://localhost:8000/api/memory/velocity?student_id=${studentId}`);
+      const res = await fetch(`${apiBase}/api/memory/velocity?student_id=${studentId}`);
       if (res.ok) setVelocity(await res.json());
     } catch (e) { console.error('Failed to fetch velocity:', e); }
     finally { setLoading(q => ({ ...q, velocity: false })); }
@@ -109,14 +94,14 @@ export const MemoryDashboard: React.FC<MemoryDashboardProps> = ({ studentId }) =
     fetchReviewQueue();
     fetchInsights();
     fetchVelocity();
-  }, []);
+  }, [studentId]);
 
   const handleHistorySearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!historyQuery.trim()) return;
     setLoading(q => ({ ...q, history: true }));
     try {
-      const res = await fetch(`http://localhost:8000/api/search/query`, {
+      const res = await fetch(`${apiBase}/api/search/query`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -139,7 +124,6 @@ export const MemoryDashboard: React.FC<MemoryDashboardProps> = ({ studentId }) =
       </div>
 
       <div className="grid memory-grid">
-        {/* Review Queue */}
         <div className="card memory-card review-card">
           <div className="card-header">
             <Clock size={20} color="#f59e0b" />
@@ -157,7 +141,7 @@ export const MemoryDashboard: React.FC<MemoryDashboardProps> = ({ studentId }) =
                   <div className="review-info">
                     <span className="concept-name">{item.concept_name}</span>
                     <span className="review-meta">
-                      Risk: {Math.round(item.forgetting_risk * 100)}% · Interval: {item.interval_days}d
+                      Risk: {Math.round(item.forgetting_risk * 100)}% &middot; Interval: {item.interval_days}d
                     </span>
                   </div>
                 </div>
@@ -166,7 +150,6 @@ export const MemoryDashboard: React.FC<MemoryDashboardProps> = ({ studentId }) =
           )}
         </div>
 
-        {/* Confusion Alerts */}
         <div className="card memory-card alerts-card">
           <div className="card-header">
             <AlertTriangle size={20} color="#ef4444" />
@@ -190,7 +173,6 @@ export const MemoryDashboard: React.FC<MemoryDashboardProps> = ({ studentId }) =
           )}
         </div>
 
-        {/* Learning Velocity */}
         <div className="card memory-card velocity-card">
           <div className="card-header">
             <TrendingUp size={20} color="#10b981" />
@@ -201,7 +183,16 @@ export const MemoryDashboard: React.FC<MemoryDashboardProps> = ({ studentId }) =
           ) : velocity.length === 0 ? (
             <p className="empty-state">Not enough data yet.</p>
           ) : (
-            <MiniBarChart data={velocity} />
+            <div className="velocity-chart">
+              {velocity.map((point, i) => (
+                <div key={i} className="bar-column" title={`${point.week}: ${point.concepts_reviewed}`}>
+                  <div
+                    className="bar"
+                    style={{ height: `${(point.concepts_reviewed / Math.max(...velocity.map(v => v.concepts_reviewed), 1)) * 100}%` }}
+                  />
+                </div>
+              ))}
+            </div>
           )}
           {velocity.length > 0 && (
             <p className="velocity-summary">
@@ -210,7 +201,6 @@ export const MemoryDashboard: React.FC<MemoryDashboardProps> = ({ studentId }) =
           )}
         </div>
 
-        {/* Insights Feed */}
         <div className="card memory-card insights-card">
           <div className="card-header">
             <Brain size={20} color="#8b5cf6" />
@@ -235,7 +225,6 @@ export const MemoryDashboard: React.FC<MemoryDashboardProps> = ({ studentId }) =
         </div>
       </div>
 
-      {/* History Search */}
       <div className="card history-search-card">
         <div className="card-header">
           <Search size={20} color="#4f46e5" />

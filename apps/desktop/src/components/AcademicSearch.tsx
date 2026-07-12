@@ -14,9 +14,10 @@ interface SearchResult {
 
 interface AcademicSearchProps {
   subjectId: string;
+  apiBase: string;
 }
 
-export const AcademicSearch: React.FC<AcademicSearchProps> = ({ subjectId }) => {
+export const AcademicSearch: React.FC<AcademicSearchProps> = ({ subjectId, apiBase }) => {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<SearchResult | null>(null);
@@ -28,7 +29,7 @@ export const AcademicSearch: React.FC<AcademicSearchProps> = ({ subjectId }) => 
 
     setLoading(true);
     try {
-      const res = await fetch('http://localhost:8000/api/search/query', {
+      const res = await fetch(`${apiBase}/api/search/query`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ subject_id: subjectId, question: query }),

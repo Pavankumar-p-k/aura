@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 import httpx
 import redis.asyncio as redis
+import os
 import logging
 from contextlib import asynccontextmanager
 from config import settings
@@ -110,10 +111,11 @@ app.include_router(experiment_expansion.router)
 app.include_router(evidence_acquisition.router)
 app.include_router(evidence_operations.router)
 
-# Setup CORS
+# Setup CORS — restrict in production
+ALLOWED_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:4173,file://").split(",")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Restrict this in production
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

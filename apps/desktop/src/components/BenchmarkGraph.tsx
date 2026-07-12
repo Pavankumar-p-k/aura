@@ -11,7 +11,6 @@ import '@xyflow/react/dist/style.css';
 import dagre from 'dagre';
 import { Loader2, Activity, Clock, HardDrive, Cpu, Layout } from 'lucide-react';
 
-const BENCH_SUBJECT_ID = 'deadbeef-0000-0000-0000-000000000001';
 const FPS_SAMPLE_MS = 5000;
 
 type BenchResult = {
@@ -77,7 +76,11 @@ function PassBadge({ pass }: { pass: boolean }) {
   );
 }
 
-export const BenchmarkGraph: React.FC = () => {
+interface BenchmarkGraphProps {
+  apiBase: string;
+}
+
+export const BenchmarkGraph: React.FC<BenchmarkGraphProps> = ({ apiBase }) => {
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [loading, setLoading] = useState(false);
@@ -115,6 +118,8 @@ export const BenchmarkGraph: React.FC = () => {
     cancelAnimationFrame(rafRef.current);
   }, []);
 
+  const BENCH_SUBJECT_ID = 'deadbeef-0000-0000-0000-000000000001';
+
   const runBenchmark = async () => {
     setLoading(true);
     setResult(null);
@@ -125,7 +130,7 @@ export const BenchmarkGraph: React.FC = () => {
 
     let data: any;
     try {
-      const res = await fetch(`http://localhost:8000/api/graph/${BENCH_SUBJECT_ID}`);
+      const res = await fetch(`${apiBase}/api/graph/${BENCH_SUBJECT_ID}`);
       data = await res.json();
     } catch {
       setPhase('error');
@@ -221,7 +226,6 @@ export const BenchmarkGraph: React.FC = () => {
 
   return (
     <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
-      {/* Toolbar */}
       <div style={{
         display: 'flex', alignItems: 'center', gap: 16, padding: '12px 20px',
         borderBottom: '1px solid #e2e8f0', background: '#fff', flexShrink: 0,
@@ -268,7 +272,6 @@ export const BenchmarkGraph: React.FC = () => {
         </button>
       </div>
 
-      {/* React Flow canvas */}
       <div style={{ flex: 1, position: 'relative' }}>
         {loading && nodes.length === 0 && (
           <div style={{
@@ -318,7 +321,6 @@ export const BenchmarkGraph: React.FC = () => {
         )}
       </div>
 
-      {/* Results panel */}
       {result && (
         <div style={{
           position: 'absolute', bottom: 16, left: 16, right: 16, zIndex: 20,
@@ -334,7 +336,6 @@ export const BenchmarkGraph: React.FC = () => {
           </h4>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
-            {/* Load Time */}
             <div style={{ padding: 12, borderRadius: 8, background: '#f8fafc' }}>
               <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>
                 <Clock size={12} style={{ marginRight: 4 }} /> Load Time <PassBadge pass={passLoad} />
@@ -347,7 +348,6 @@ export const BenchmarkGraph: React.FC = () => {
               </div>
             </div>
 
-            {/* FPS */}
             <div style={{ padding: 12, borderRadius: 8, background: '#f8fafc' }}>
               <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>
                 <Activity size={12} style={{ marginRight: 4 }} /> Frame Rate <PassBadge pass={passFps} />
@@ -372,7 +372,6 @@ export const BenchmarkGraph: React.FC = () => {
               )}
             </div>
 
-            {/* Memory */}
             <div style={{ padding: 12, borderRadius: 8, background: '#f8fafc' }}>
               <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>
                 <HardDrive size={12} style={{ marginRight: 4 }} /> Memory <PassBadge pass={passMem} />
@@ -385,7 +384,6 @@ export const BenchmarkGraph: React.FC = () => {
               </div>
             </div>
 
-            {/* Graph size */}
             <div style={{ padding: 12, borderRadius: 8, background: '#f8fafc' }}>
               <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>
                 <Activity size={12} style={{ marginRight: 4 }} /> Graph Size
@@ -399,7 +397,6 @@ export const BenchmarkGraph: React.FC = () => {
             </div>
           </div>
 
-          {/* Overall verdict */}
           <div style={{
             marginTop: 16, padding: 12, borderRadius: 8,
             background: passLoad && passFps && passMem ? '#ecfdf5' : '#fef2f2',

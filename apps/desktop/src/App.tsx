@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Brain, Upload, Search, Database, Settings, CheckCircle, XCircle, Activity, Clock } from 'lucide-react';
+import { Brain, Upload, Search, Database, Settings, CheckCircle, XCircle, Activity, Clock, User } from 'lucide-react';
 import { ResourceUpload } from './components/ResourceUpload';
 import { AcademicSearch } from './components/AcademicSearch';
 import { ConceptGraph } from './components/ConceptGraph';
@@ -7,9 +7,17 @@ import { MemoryDashboard } from './components/MemoryDashboard';
 import { BenchmarkGraph } from './components/BenchmarkGraph';
 import { PredictionDashboard } from './components/PredictionDashboard';
 
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
 interface Subject {
   id: string;
   name: string;
+}
+
+interface Student {
+  id: string;
+  name: string;
+  email: string;
 }
 
 interface HealthStatus {
@@ -29,9 +37,11 @@ function App() {
   const [activeTab, setActiveTab] = useState('resources');
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<string>('');
+  const [students, setStudents] = useState<Student[]>([]);
+  const [activeStudentId, setActiveStudentId] = useState('00000000-0000-0000-0000-000000000000');
 
   const fetchHealth = () => {
-    fetch('http://localhost:8000/health')
+    fetch(`${API_BASE}/health`)
       .then(res => res.json())
       .then(data => {
         setHealth(data);
@@ -45,7 +55,7 @@ function App() {
   };
 
   const fetchSubjects = () => {
-    fetch('http://localhost:8000/api/subjects')
+    fetch(`${API_BASE}/api/subjects`)
       .then(res => res.json())
       .then(data => {
         setSubjects(data);
@@ -56,9 +66,26 @@ function App() {
       .catch(err => console.error('Failed to fetch subjects:', err));
   };
 
+  const fetchStudents = () => {
+    fetch(`${API_BASE}/api/memory/students`)
+      .then(res => res.json())
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setStudents(data);
+          if (!data.find(s => s.id === activeStudentId)) {
+            setActiveStudentId(data[0].id);
+          }
+        }
+      })
+      .catch(() => {
+        setStudents([{ id: '00000000-0000-0000-0000-000000000000', name: 'Default Student', email: 'default@aura.local' }]);
+      });
+  };
+
   useEffect(() => {
     fetchHealth();
     fetchSubjects();
+    fetchStudents();
     const interval = setInterval(fetchHealth, 5000);
     return () => clearInterval(interval);
   }, []);
@@ -143,12 +170,12 @@ function App() {
           </div>
         </header>
         
-        {activeTab === 'resources' && <ResourceUpload subjectId={selectedSubject} />}
-        {activeTab === 'search' && <AcademicSearch subjectId={selectedSubject} />}
-        {activeTab === 'graph' && <ConceptGraph subjectId={selectedSubject} />}
-        {activeTab === 'memory' && <MemoryDashboard studentId="00000000-0000-0000-0000-000000000000" />}
-        {activeTab === 'predictions' && <PredictionDashboard studentId="00000000-0000-0000-0000-000000000000" subjectId={selectedSubject} />}
-        {activeTab === 'benchmark' && <BenchmarkGraph />}
+        {activeTab === 'resources' && <ResourceUpload subjectId={selectedSubject} apiBase={API_BASE} />}
+        {activeTab === 'search' && <AcademicSearch subjectId={selectedSubject} apiBase={API_BASE} />}
+        {activeTab === 'graph' && <ConceptGraph subjectId={selectedSubject} studentId={activeStudentId} apiBase={API_BASE} />}
+        {activeTab === 'memory' && <MemoryDashboard studentId={activeStudentId} apiBase={API_BASE} />}
+        {activeTab === 'predictions' && <PredictionDashboard studentId={activeStudentId} subjectId={selectedSubject} apiBase={API_BASE} />}
+        {activeTab === 'benchmark' && <BenchmarkGraph apiBase={API_BASE} />}
         
         {activeTab === 'settings' && (
           <section className="dashboard">
@@ -176,14 +203,50 @@ function App() {
               </div>
 
               <div className="card">
+                <h3>Student Profile</h3>
+                <div className="status-list">
+                  <div className="status-item">
+                    <span>Active Student</span>
+                    <span style={{ fontWeight: 600, fontSize: 13 }}>
+                      <User size={14} style={{ marginRight: 4 }} />
+                      {students.find(s => s.id === activeStudentId)?.name || 'Unknown'}
+                    </span>
+                  </div>
+                  <div className="status-item">
+                    <span>Student ID</span>
+                    <code style={{ fontSize: 11, color: '#64748b' }}>{activeStudentId.slice(0, 8)}...</code>
+                  </div>
+                </div>
+                {students.length > 1 && (
+                  <div style={{ marginTop: 12 }}>
+                    <label style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 6 }}>
+                      Switch Student:
+                    </label>
+                    <select
+                      value={activeStudentId}
+                      onChange={e => setActiveStudentId(e.target.value)}
+                      style={{
+                        width: '100%', padding: '8px 12px', borderRadius: 8,
+                        border: '1px solid var(--border)', fontSize: 13,
+                      }}
+                    >
+                      {students.map(s => (
+                        <option key={s.id} value={s.id}>{s.name} ({s.email})</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div className="card">
                 <h3>System Readiness</h3>
                 <p>
                   {health?.status === 'healthy' 
-                    ? "All systems nominal. Ready for Phase 2: Resource Engine."
+                    ? "All systems nominal."
                     : "Infrastructure is being initialized. Check Docker containers."}
                 </p>
                 {health?.status === 'healthy' && (
-                  <div className="readiness-marker">PHASE 1 VERIFIED</div>
+                  <div className="readiness-marker">ALL SYSTEMS NOMINAL</div>
                 )}
               </div>
             </div>
