@@ -1,0 +1,32 @@
+{
+  "timestamp": "2026-07-11T16:21:37.911151+00:00",
+  "total_interventions": 105,
+  "evidence_debt": 86,
+  "min_strategy_samples": 2,
+  "min_ess": 2.0,
+  "elg_spread": 0.3878,
+  "elg_mean": 0.3307,
+  "running_experiments": 0,
+  "completed_experiments": 2,
+  "alpha_readiness_pct": 60.0,
+  "alpha_checks_passing": 3,
+  "alpha_checks_total": 5,
+  "strategy_counts": {
+    "teaching_session": 9,
+    "lesson": 71,
+    "quiz": 8,
+    "diagram": 5,
+    "review": 5,
+    "study": 5,
+    "revision_plan": 2
+  },
+  "ess": {
+    "diagram": 4.0,
+    "lesson": 62.1,
+    "quiz": 7.1,
+    "review": 5.0,
+    "revision_plan": 2.0,
+    "study": 4.7,
+    "teaching_session": 7.0
+  }
+}

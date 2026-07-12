@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 200" width="100%" height="100%">
+  <rect width="1120" height="200" fill="#0f172a" rx="12" />
+  <text x="560.0" y="20" fill="#e2e8f0" font-size="14" font-weight="600" text-anchor="middle" font-family="system-ui">Authentication — Workflow</text>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#475569" />
+    </marker>
+  </defs>
+    <rect x="40.0" y="40" width="140" height="60" rx="8" fill="#1e293b" stroke="#6366f1" stroke-width="1.5" />
+    <text x="110.0" y="66.0" fill="#e2e8f0" font-size="13" text-anchor="middle" font-family="system-ui">Big Data Analytics</text><text x="110.0" y="82.0" fill="#e2e8f0" font-size="13" text-anchor="middle" font-family="system-ui">Frameworks</text>
+    
+    <line x1="180.0" y1="70.0" x2="220.0" y2="70.0" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+    <rect x="220.0" y="40" width="140" height="60" rx="8" fill="#1e293b" stroke="#6366f1" stroke-width="1.5" />
+    <text x="290.0" y="66.0" fill="#e2e8f0" font-size="13" text-anchor="middle" font-family="system-ui">Adaptive Design</text><text x="290.0" y="82.0" fill="#e2e8f0" font-size="13" text-anchor="middle" font-family="system-ui">Reuse</text>
+    
+    <line x1="360.0" y1="70.0" x2="400.0" y2="70.0" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+    <rect x="400.0" y="40" width="140" height="60" rx="8" fill="#1e293b" stroke="#6366f1" stroke-width="1.5" />
+    <text x="470.0" y="74.0" fill="#e2e8f0" font-size="13" text-anchor="middle" font-family="system-ui">Data Ownership</text>
+    
+    <line x1="540.0" y1="70.0" x2="580.0" y2="70.0" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+    <rect x="580.0" y="40" width="140" height="60" rx="8" fill="#1e293b" stroke="#6366f1" stroke-width="1.5" />
+    <text x="650.0" y="66.0" fill="#e2e8f0" font-size="13" text-anchor="middle" font-family="system-ui">Data Processing</text><text x="650.0" y="82.0" fill="#e2e8f0" font-size="13" text-anchor="middle" font-family="system-ui">Stages</text>
+    
+    <line x1="720.0" y1="70.0" x2="760.0" y2="70.0" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+    <rect x="760.0" y="40" width="140" height="60" rx="8" fill="#1e293b" stroke="#6366f1" stroke-width="1.5" />
+    <text x="830.0" y="66.0" fill="#e2e8f0" font-size="13" text-anchor="middle" font-family="system-ui">Algorithm</text><text x="830.0" y="82.0" fill="#e2e8f0" font-size="13" text-anchor="middle" font-family="system-ui">Complexity</text>
+    
+    <line x1="900.0" y1="70.0" x2="940.0" y2="70.0" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+    <rect x="940.0" y="40" width="140" height="60" rx="8" fill="#1e293b" stroke="#6366f1" stroke-width="1.5" />
+    <text x="1010.0" y="66.0" fill="#e2e8f0" font-size="13" text-anchor="middle" font-family="system-ui">Software</text><text x="1010.0" y="82.0" fill="#e2e8f0" font-size="13" text-anchor="middle" font-family="system-ui">Extensibility</text>
+    
+</svg>

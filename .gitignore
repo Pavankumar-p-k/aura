@@ -9,7 +9,7 @@ venv/
 env/
 lib/
 Lib/
-Scripts/
+*/Scripts/
 include/
 
 # Node
@@ -44,6 +44,7 @@ extracted/*
 # Logs
 *.log
 vite*.log
+logs/
 
 # Debug / QA scripts
 apps/backend/qa_*.py
@@ -64,15 +65,16 @@ apps/backend/test_ollama.py
 apps/backend/test_upload_full.py
 apps/backend/mini_ostep.pdf
 
-# Audit reports
-REALITY_AUDIT.md
-GRAPH_FORENSIC_REPORT.md
-RAG_EVALUATION.md
-verification_report.md
-
-# Test artifacts
-test_embed*.json
-test_gen*.json
-
 # Upload artifacts
 apps/backend/uploads/*.pdf
+
+# Infrastructure state
+.qdrant-initialized
+storage/
+
+# Extractor output
+apps/backend/core/
+apps/backend/services/extractors/
+
+# Claude config
+.claude/

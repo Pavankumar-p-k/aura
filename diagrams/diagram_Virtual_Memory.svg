@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 300" width="100%" height="100%">
+  <rect width="540" height="300" fill="#0f172a" rx="12" />
+  <text x="270.0" y="20" fill="#e2e8f0" font-size="14" font-weight="600" text-anchor="middle" font-family="system-ui">Virtual Memory — Architecture</text>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#475569" />
+    </marker>
+  </defs>
+    <rect x="120.0" y="40" width="300" height="55" rx="8" fill="#1e293b" stroke="#6366f1" stroke-width="1.5" />
+    <text x="270.0" y="71.5" fill="#e2e8f0" font-size="13" text-anchor="middle" font-family="system-ui">Virtual Memory</text>
+    
+</svg>
